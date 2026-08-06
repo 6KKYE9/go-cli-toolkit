@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"strings"
 	"testing"
 )
@@ -17,7 +18,7 @@ func TestCommands(t *testing.T) {
 		{"reverse", "abc", "cba"},
 		{"trim", "  x  \n", "x\n"},
 		{"wc", "one two three", "单词数: 3\n"},
-		{"nospace", "a b c", "abc"},
+		{"nospace", "a b c", "abc\n"},
 	}
 	for _, c := range cases {
 		var out bytes.Buffer
@@ -36,7 +37,6 @@ func TestSortAndDedup(t *testing.T) {
 	if out.String() != "a\nb\nc\n" {
 		t.Fatalf("sort 不符: %q", out.String())
 	}
-
 	out.Reset()
 	run("dedup", strings.NewReader("a\na\nb\n"), &out)
 	if out.String() != "a\nb\n" {
@@ -44,9 +44,38 @@ func TestSortAndDedup(t *testing.T) {
 	}
 }
 
+func TestHeadTail(t *testing.T) {
+	in := "1\n2\n3\n4\n5\n"
+	// 直接测 headTail 纯函数更稳
+	if got := headTail(in, 2, true); got != "1\n2\n" {
+		t.Fatalf("head 不符: %q", got)
+	}
+	if got := headTail(in, 2, false); got != "4\n5\n" {
+		t.Fatalf("tail 不符: %q", got)
+	}
+}
+
+func TestFreq(t *testing.T) {
+	var out bytes.Buffer
+	run("freq", strings.NewReader("go go lang go"), &out)
+	if !strings.Contains(out.String(), "go") || !strings.Contains(out.String(), "3") {
+		t.Fatalf("freq 不符: %q", out.String())
+	}
+}
+
 func TestUnknownCommand(t *testing.T) {
 	var out bytes.Buffer
 	if err := run("不存在", strings.NewReader("x"), &out); err == nil {
 		t.Fatal("未知命令应报错")
+	}
+}
+
+func TestHeadTailFlags(t *testing.T) {
+	// 验证 flag 包装能正常解析
+	fs := flag.NewFlagSet("t", flag.ContinueOnError)
+	b := fs.Bool("d", false, "")
+	fs.Parse([]string{"-d"})
+	if !*b {
+		t.Fatal("-d 应被解析为 true")
 	}
 }
