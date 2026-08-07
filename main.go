@@ -38,6 +38,48 @@ var commands = map[string]func(string) (string, error){
 		return strings.Join(out, "\n") + "\n", nil
 	},
 	"nospace": func(s string) (string, error) { return strings.Join(strings.Fields(s), "") + "\n", nil },
+	// 单侧去空白
+	"ltrim": func(s string) (string, error) { return strings.TrimLeft(s, " \t\r\n") + "\n", nil },
+	"rtrim": func(s string) (string, error) { return strings.TrimRight(s, " \t\r\n") + "\n", nil },
+	// repeat 把整段文本重复 N 次（N 来自 -n，默认 2）
+	"repeat": func(s string) (string, error) {
+		n := *lineN
+		if n <= 0 {
+			n = 2
+		}
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			b.WriteString(s)
+		}
+		return b.String(), nil
+	},
+	// slice 取第 m 到 n 个字符（按 rune），-n 给结束位置，再借一个标志给起始
+	"slice": func(s string) (string, error) {
+		runes := []rune(s)
+		start := *sliceStart
+		end := *lineN
+		if start < 0 {
+			start = 0
+		}
+		if end <= 0 || end > len(runes) {
+			end = len(runes)
+		}
+		if start > end {
+			start = end
+		}
+		return string(runes[start:end]) + "\n", nil
+	},
+	// uniq 去掉相邻重复行
+	"uniq": func(s string) (string, error) {
+		lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+		var out []string
+		for _, l := range lines {
+			if len(out) == 0 || out[len(out)-1] != l {
+				out = append(out, l)
+			}
+		}
+		return strings.Join(out, "\n") + "\n", nil
+	},
 	// base64 编解码，靠 -d 决定方向
 	"base64": func(s string) (string, error) {
 		s = strings.TrimSpace(s) // 容忍输入里的换行/空格
@@ -159,17 +201,19 @@ func headTail(s string, n int, head bool) string {
 
 // 给特定子命令用的全局 flag（在 run 之前解析）
 var (
-	b64decode  *bool
+	b64decode   *bool
 	replPattern *string
 	replRepl    *string
 	lineN       *int
+	sliceStart  *int
 )
 
 func initFlags() {
 	b64decode = flagBool("d", false, "base64 子命令用：解码而不是编码")
 	replPattern = flagString("p", "", "replace 子命令用：匹配的正则")
 	replRepl = flagString("r", "", "replace 子命令用：替换成这个串")
-	lineN = flagInt("n", 10, "head/tail 子命令用：取多少行")
+	lineN = flagInt("n", 10, "head/tail 子命令用：取多少行；repeat 用它表重复次数；slice 用它表结束位置")
+	sliceStart = flagInt("m", 0, "slice 子命令用：起始字符位置（从 0 开始）")
 }
 
 func run(name string, in io.Reader, out io.Writer) error {
